@@ -460,6 +460,10 @@ fn generate_code(
         static _RUST_I18N_EXTENSION: std::sync::OnceLock<rust_i18n::NamespacedBackend> =
             std::sync::OnceLock::new();
 
+        /// A backend set at run time, ahead of every other one.
+        static _RUST_I18N_RUNTIME: std::sync::OnceLock<&'static dyn rust_i18n::Backend> =
+            std::sync::OnceLock::new();
+
         #static_lookup
 
         #[doc(hidden)]
@@ -482,11 +486,27 @@ fn generate_code(
             );
         }
 
+        /// Sets the run-time backend, once: the `Err` gives `backend` back if one is set already.
+        ///
+        /// [PUBLIC] Use [`rust_i18n::set_backend!`] rather than calling it.
+        #[doc(hidden)]
+        #[allow(missing_docs)]
+        pub fn _rust_i18n_set_backend(
+            backend: &'static dyn rust_i18n::Backend,
+        ) -> Result<(), &'static dyn rust_i18n::Backend> {
+            _RUST_I18N_RUNTIME.set(backend)
+        }
+
         #[inline]
         fn _rust_i18n_backend_translate<'r>(locale: &str, key: &str) -> Option<std::borrow::Cow<'r, str>> {
-            _RUST_I18N_EXTENSION
+            _RUST_I18N_RUNTIME
                 .get()
                 .and_then(|backend| backend.translate(locale, key))
+                .or_else(|| {
+                    _RUST_I18N_EXTENSION
+                        .get()
+                        .and_then(|backend| backend.translate(locale, key))
+                })
                 .or_else(|| { #default_backend_lookup })
         }
 
@@ -548,6 +568,13 @@ fn generate_code(
         #[allow(missing_docs)]
         pub fn _rust_i18n_available_locales() -> Vec<std::borrow::Cow<'static, str>> {
             let mut locales = _RUST_I18N_BACKEND.available_locales();
+            if let Some(runtime) = _RUST_I18N_RUNTIME.get() {
+                for locale in runtime.available_locales() {
+                    if !locales.contains(&locale) {
+                        locales.push(locale.into_owned().into());
+                    }
+                }
+            }
             if let Some(extension) = _RUST_I18N_EXTENSION.get() {
                 for locale in extension.available_locales() {
                     if !locales.contains(&locale) {
