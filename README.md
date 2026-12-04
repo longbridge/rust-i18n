@@ -335,6 +335,25 @@ This also will load local translates from ./locales path, but your own `RemoteI1
 
 Now you call [`t!`] will lookup translates from your own backend first, if not found, will lookup from local files.
 
+### Set a backend at run time
+
+`i18n!(..., backend = ...)` builds its backend when the first translation is looked up, so it
+cannot wait for translations that arrive later — say, fetched asynchronously in a WebAssembly
+frontend. `set_backend!` sets such a backend once it is ready:
+
+```rust,ignore
+// After the translations are fetched:
+let mut backend = rust_i18n::SimpleBackend::new();
+backend.add_translations("fr".into(), fetched); // HashMap<Cow<str>, Cow<str>>
+rust_i18n::set_backend!(backend).ok();
+```
+
+It goes ahead of the built-in translations and of an `extend!` backend, and its locales are
+available. It is set once for the rest of the program: `set_backend!(backend)` leaks it,
+`set_backend!(ref backend)` takes a `&'static dyn Backend`, and a second call gives `Err` back. A
+lookup costs an atomic load, with no lock, and the text is borrowed from the backend:
+`SimpleBackend` lends its texts rather than cloning them.
+
 ## Example
 
 A minimal example of using rust-i18n can be found [here](https://github.com/longbridge/rust-i18n/tree/main/examples).

@@ -305,7 +305,7 @@ impl Backend for SimpleBackend {
 
     fn translate(&self, locale: &str, key: &str) -> Option<Cow<'_, str>> {
         if let Some(trs) = self.translations.get(locale) {
-            return trs.get(key).cloned();
+            return trs.get(key).map(|value| Cow::Borrowed(value.as_ref()));
         }
 
         None

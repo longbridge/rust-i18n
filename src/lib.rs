@@ -457,6 +457,30 @@ macro_rules! extend {
     };
 }
 
+/// Sets a backend made at run time — for instance from translations fetched asynchronously — ahead
+/// of the built-in translations and of an [`extend!`] backend, for the crate that calls
+/// [`i18n!`](crate::i18n).
+///
+/// The backend is set once and kept for the rest of the program: `set_backend!(backend)` leaks it,
+/// `set_backend!(ref backend)` takes a `&'static dyn Backend`. Either gives `Err` with the backend
+/// back if one is set already. A lookup then costs an atomic load, with no lock, and the backend
+/// can return its texts borrowed, as `SimpleBackend` does.
+///
+/// ```rs, ignore
+/// let mut backend = rust_i18n::SimpleBackend::new();
+/// backend.add_translations("fr".into(), fetched); // HashMap<Cow<str>, Cow<str>>
+/// rust_i18n::set_backend!(backend).ok();
+/// ```
+#[macro_export]
+macro_rules! set_backend {
+    (ref $backend:expr) => {
+        crate::_rust_i18n_set_backend($backend)
+    };
+    ($backend:expr) => {
+        crate::_rust_i18n_set_backend(::std::boxed::Box::leak(::std::boxed::Box::new($backend)))
+    };
+}
+
 #[cfg(test)]
 mod tests {
     use crate::{locale, CURRENT_LOCALE};
