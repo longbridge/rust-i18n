@@ -3078,6 +3078,7 @@ dependencies = [
  "regex",
  "rust-i18n-support",
  "serde",
+ "serde-saphyr",
  "serde_json",
  "serde_yaml",
  "syn 2.0.104",
