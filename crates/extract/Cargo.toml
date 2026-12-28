@@ -17,7 +17,6 @@ quote.workspace = true
 regex.workspace = true
 rust-i18n-support = { workspace = true, features = ["codegen"] }
 serde.workspace = true
-serde-saphyr.workspace = true
 serde_json.workspace = true
 serde-saphyr.workspace = true
 syn.workspace = true
