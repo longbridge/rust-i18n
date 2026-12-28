@@ -50,7 +50,7 @@ fn convert_text(trs: &Translations, format: &str) -> String {
     match format {
         "json" => serde_json::to_string_pretty(&value).unwrap(),
         "yaml" | "yml" => {
-            let text = serde_yaml::to_string(&value).unwrap();
+            let text = serde_saphyr::to_string(&value).unwrap();
             // Remove leading `---`
             text.trim_start_matches("---").trim_start().to_string()
         }
@@ -79,9 +79,7 @@ fn generate_result<'a, P: AsRef<Path>>(
         for (key, m) in messages.clone() {
             if !m.locations.is_empty() {
                 for _l in &m.locations {
-                    // TODO: write file and line as YAML comment
-                    // Reason: serde_yaml not support write comments
-                    // https://github.com/dtolnay/serde-yaml/issues/145
+                    // TODO: write file and line as YAML comment, with `serde_saphyr::Commented`
                 }
             }
 
@@ -186,5 +184,42 @@ mod tests {
         zh = "你好"
         "#};
         assert_eq!(&result, &expect);
+    }
+
+    /// `cargo i18n` reads the file it wrote on the next run, so every text has to come back as is.
+    #[test]
+    fn test_convert_text_yaml_round_trip() {
+        let texts = [
+            "",
+            "no",
+            "~",
+            "1.5",
+            "12:30:45",
+            "- dash",
+            "a: b",
+            "a #b",
+            "it's \"quoted\" \\",
+            "%{name}",
+            "你好，世界 😀",
+            "  spaces  ",
+            "line one\nline two\n",
+            "\n\n  indented\nless",
+            "tab\t, cr\r\n, bell\u{7}, nbsp\u{a0}, ls\u{2028}",
+            &"long text ".repeat(20),
+            &"longword".repeat(20),
+        ];
+        let trs: Translations = texts
+            .iter()
+            .map(|text| {
+                let locales = HashMap::from([("no".to_string(), text.to_string())]);
+                (text.to_string(), locales)
+            })
+            .collect();
+
+        let yaml = convert_text(&trs, "yaml");
+        let value: serde_json::Value = serde_saphyr::from_str(&yaml).unwrap();
+        for text in texts {
+            assert_eq!(value[text]["no"], text, "{yaml}");
+        }
     }
 }
