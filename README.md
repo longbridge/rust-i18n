@@ -335,6 +335,44 @@ This also will load local translates from ./locales path, but your own `RemoteI1
 
 Now you call [`t!`] will lookup translates from your own backend first, if not found, will lookup from local files.
 
+### Load translations at run time
+
+If the translations arrive later, for example fetched asynchronously in a WebAssembly frontend, keep them in a `OnceLock` behind your own backend:
+
+```rust,ignore
+use std::borrow::Cow;
+use std::sync::OnceLock;
+
+use rust_i18n::{Backend, SimpleBackend};
+
+static FETCHED: OnceLock<SimpleBackend> = OnceLock::new();
+
+struct Fetched;
+
+impl Backend for Fetched {
+    fn available_locales(&self) -> Vec<Cow<'_, str>> {
+        FETCHED.get().map(|it| it.available_locales()).unwrap_or_default()
+    }
+
+    fn translate(&self, locale: &str, key: &str) -> Option<Cow<'_, str>> {
+        FETCHED.get()?.translate(locale, key)
+    }
+
+    fn messages_for_locale(&self, locale: &str) -> Option<Vec<(Cow<'_, str>, Cow<'_, str>)>> {
+        FETCHED.get()?.messages_for_locale(locale)
+    }
+}
+
+rust_i18n::i18n!("locales", fallback = "en", backend = Fetched);
+
+// After the translations are fetched:
+let mut backend = SimpleBackend::new();
+backend.add_translations("fr".into(), fetched); // HashMap<Cow<'static, str>, Cow<'static, str>>
+FETCHED.set(backend).ok();
+```
+
+Until `FETCHED` is set, and for the keys it lacks, the local files are used. It can be set only once, and a lookup takes no lock and does not copy the text.
+
 ## Example
 
 A minimal example of using rust-i18n can be found [here](https://github.com/longbridge/rust-i18n/tree/main/examples).

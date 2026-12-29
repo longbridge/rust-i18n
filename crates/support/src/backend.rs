@@ -305,7 +305,7 @@ impl Backend for SimpleBackend {
 
     fn translate(&self, locale: &str, key: &str) -> Option<Cow<'_, str>> {
         if let Some(trs) = self.translations.get(locale) {
-            return trs.get(key).cloned();
+            return trs.get(key).map(|value| Cow::Borrowed(value.as_ref()));
         }
 
         None
@@ -522,6 +522,20 @@ mod tests {
         );
 
         assert_eq!(backend.available_locales(), vec!["en", "zh-CN"]);
+    }
+
+    #[test]
+    fn simple_backend_lends_its_texts() {
+        let mut backend = SimpleBackend::new();
+        backend.add_translations(
+            "fr".into(),
+            HashMap::from([(Cow::Borrowed("hello"), Cow::Owned("Bonjour".to_owned()))]),
+        );
+
+        assert!(matches!(
+            backend.translate("fr", "hello"),
+            Some(Cow::Borrowed("Bonjour"))
+        ));
     }
 
     #[test]
