@@ -3,7 +3,8 @@ use rust_i18n_support::{
     is_debug, load_locales, I18nConfig, DEFAULT_MINIFY_KEY, DEFAULT_MINIFY_KEY_LEN,
     DEFAULT_MINIFY_KEY_PREFIX, DEFAULT_MINIFY_KEY_THRESH,
 };
-use std::collections::BTreeMap;
+use std::cell::RefCell;
+use std::collections::{BTreeMap, BTreeSet};
 use syn::{parse_macro_input, Expr, Ident, LitBool, LitStr, Token};
 
 mod minify_key;
@@ -254,8 +255,21 @@ pub fn i18n(input: proc_macro::TokenStream) -> proc_macro::TokenStream {
     let current_dir = std::path::PathBuf::from(cargo_dir);
     let locales_path = current_dir.join(&args.locales_path);
 
-    let data = load_locales(&locales_path.display().to_string(), |_| false);
-    let code = generate_code(data, args);
+    let files = RefCell::new(BTreeSet::new());
+    let data = load_locales(&locales_path.display().to_string(), |path| {
+        files.borrow_mut().insert(path.to_owned());
+        false
+    });
+    let files = files.into_inner();
+    let mut code = generate_code(data, args);
+
+    // Track locale files in rustc's dep-info. An unused closure keeps the
+    // included bytes out of library metadata.
+    code.extend(quote! {
+        const _: fn() = || {
+            #(let _ = ::core::include_bytes!(#files);)*
+        };
+    });
 
     if is_debug() {
         println!(

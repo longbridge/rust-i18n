@@ -52,6 +52,15 @@ mod tests {
     use rust_i18n::t;
     use rust_i18n_support::load_locales;
 
+    #[test]
+    fn test_locale_files_in_dep_info() {
+        let dep_info = std::env::current_exe().unwrap().with_extension("d");
+        let deps = std::fs::read_to_string(dep_info).unwrap();
+        for file in ["en.json", "en.yml", "test-toml.en.toml", "user.en.yaml"] {
+            assert!(deps.contains(file), "{file} is missing from rustc dep-info");
+        }
+    }
+
     mod test0 {
         rust_i18n::i18n!("./tests/locales");
     }
