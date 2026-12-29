@@ -1,9 +1,12 @@
 use anyhow::Error;
 use clap::{Args, Parser};
 use rust_i18n_extract::extractor::Message;
-use rust_i18n_extract::{extractor, generator, iter};
+use rust_i18n_extract::{extractor, generator, iter, stale};
 use rust_i18n_support::{I18nConfig, MinifyKey};
-use std::{collections::HashMap, path::Path};
+use std::{
+    collections::{HashMap, HashSet},
+    path::Path,
+};
 
 #[derive(Parser)]
 #[command(name = "cargo")]
@@ -100,13 +103,15 @@ fn main() -> Result<(), Error> {
     let CargoCli::I18n(args) = CargoCli::parse();
 
     let mut results = HashMap::new();
+    let mut literal_keys = HashSet::new();
 
     let source_path = args.source.expect("Missing source path");
 
     let cfg = I18nConfig::load(std::path::Path::new(&source_path))?;
 
     iter::iter_crate(&source_path, |path, source| {
-        extractor::extract(&mut results, path, source, cfg.clone())
+        extractor::extract(&mut results, path, source, cfg.clone())?;
+        stale::collect_literal_keys(&mut literal_keys, source, &cfg)
     })?;
 
     if let Some(list) = args.translate {
@@ -119,6 +124,19 @@ fn main() -> Result<(), Error> {
     let mut has_error = false;
 
     let output_path = Path::new(&source_path).join(&cfg.load_path);
+
+    let stale_keys = stale::find_stale_keys(&output_path, &results, &literal_keys)?;
+    if !stale_keys.is_empty() {
+        eprintln!(
+            "Found {} translations not used in the source code.",
+            stale_keys.len()
+        );
+        eprintln!("----------------------------------------");
+        for stale_key in &stale_keys {
+            eprintln!("- {stale_key}");
+        }
+        eprintln!();
+    }
 
     let result = generator::generate(output_path, &cfg.available_locales, messages.clone());
     if result.is_err() {

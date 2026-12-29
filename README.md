@@ -15,7 +15,7 @@ The API of this crate is inspired by [ruby-i18n](https://github.com/ruby-i18n/i1
 - Codegen on compile time for includes translations into binary.
 - Global [`t!`] macro for loading localized text in everywhere.
 - Use YAML (default), JSON or TOML format for mapping localized text, and support mutiple files merging.
-- `cargo i18n` Command line tool for checking and extract untranslated texts into YAML files.
+- `cargo i18n` Command line tool for checking and extract untranslated texts into YAML files, and for listing unused translations.
 - Support all localized texts in one file, or split into difference files by locale.
 - Supports specifying a chain of fallback locales for missing translations.
 - Supports automatic lookup of language territory for fallback locale. For instance, if `zh-CN` is not available, it will fallback to `zh`. (Since v2.4.0)
@@ -410,6 +410,19 @@ Found 11 new texts need to translate.
 ----------------------------------------
 Writing to TODO.zh-HK.yml
 ```
+
+It also lists the translations that the source code no longer uses, with their file and line. They are only
+printed, the files are not changed:
+
+```bash
+Found 2 translations not used in the source code.
+----------------------------------------
+- locales/en.yml:12     messages.old_title
+- locales/fr.yml:12     messages.old_title
+```
+
+A key is in use if a string literal in the source code is equal to it. Check the list before you remove a key: a key
+built at run time, like `t!(format!("status.{}", code))`, or one that only another crate uses is listed too.
 
 Run `cargo i18n -h` to see details.
 
