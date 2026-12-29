@@ -335,24 +335,43 @@ This also will load local translates from ./locales path, but your own `RemoteI1
 
 Now you call [`t!`] will lookup translates from your own backend first, if not found, will lookup from local files.
 
-### Set a backend at run time
+### Load translations at run time
 
-`i18n!(..., backend = ...)` builds its backend when the first translation is looked up, so it
-cannot wait for translations that arrive later — say, fetched asynchronously in a WebAssembly
-frontend. `set_backend!` sets such a backend once it is ready:
+If the translations arrive later, for example fetched asynchronously in a WebAssembly frontend, keep them in a `OnceLock` behind your own backend:
 
 ```rust,ignore
+use std::borrow::Cow;
+use std::sync::OnceLock;
+
+use rust_i18n::{Backend, SimpleBackend};
+
+static FETCHED: OnceLock<SimpleBackend> = OnceLock::new();
+
+struct Fetched;
+
+impl Backend for Fetched {
+    fn available_locales(&self) -> Vec<Cow<'_, str>> {
+        FETCHED.get().map(|it| it.available_locales()).unwrap_or_default()
+    }
+
+    fn translate(&self, locale: &str, key: &str) -> Option<Cow<'_, str>> {
+        FETCHED.get()?.translate(locale, key)
+    }
+
+    fn messages_for_locale(&self, locale: &str) -> Option<Vec<(Cow<'_, str>, Cow<'_, str>)>> {
+        FETCHED.get()?.messages_for_locale(locale)
+    }
+}
+
+rust_i18n::i18n!("locales", fallback = "en", backend = Fetched);
+
 // After the translations are fetched:
-let mut backend = rust_i18n::SimpleBackend::new();
-backend.add_translations("fr".into(), fetched); // HashMap<Cow<str>, Cow<str>>
-rust_i18n::set_backend!(backend).ok();
+let mut backend = SimpleBackend::new();
+backend.add_translations("fr".into(), fetched); // HashMap<Cow<'static, str>, Cow<'static, str>>
+FETCHED.set(backend).ok();
 ```
 
-It goes ahead of the built-in translations and of an `extend!` backend, and its locales are
-available. It is set once for the rest of the program: `set_backend!(backend)` leaks it,
-`set_backend!(ref backend)` takes a `&'static dyn Backend`, and a second call gives `Err` back. A
-lookup costs an atomic load, with no lock, and the text is borrowed from the backend:
-`SimpleBackend` lends its texts rather than cloning them.
+Until `FETCHED` is set, and for the keys it lacks, the local files are used. It can be set only once, and a lookup takes no lock and does not copy the text.
 
 ## Example
 

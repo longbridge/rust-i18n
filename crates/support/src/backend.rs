@@ -525,6 +525,20 @@ mod tests {
     }
 
     #[test]
+    fn simple_backend_lends_its_texts() {
+        let mut backend = SimpleBackend::new();
+        backend.add_translations(
+            "fr".into(),
+            HashMap::from([(Cow::Borrowed("hello"), Cow::Owned("Bonjour".to_owned()))]),
+        );
+
+        assert!(matches!(
+            backend.translate("fr", "hello"),
+            Some(Cow::Borrowed("Bonjour"))
+        ));
+    }
+
+    #[test]
     fn test_combined_backend() {
         let mut backend = SimpleBackend::new();
         let mut data = HashMap::new();
