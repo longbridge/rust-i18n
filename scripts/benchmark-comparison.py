@@ -118,23 +118,26 @@ def lock_flags(source):
 
 def build_benchmark(source, target):
     targets = [argument for name in BENCH_TARGETS for argument in ("--bench", name)]
-    run(
-        ["cargo", "bench", *lock_flags(source), *targets, "--no-run"],
+    # Cargo reports where the executables are: their place under the target
+    # directory differs between Cargo versions.
+    messages = run(
+        [
+            "cargo", "bench", *lock_flags(source), *targets, "--no-run",
+            "--message-format", "json-render-diagnostics",
+        ],
         cwd=source,
         env=benchmark_environment(target),
-    )
-    executables = []
-    for name in BENCH_TARGETS:
-        candidates = [
-            path for path in (target / "release/deps").glob(f"{name}-*")
-            if path.is_file() and os.access(path, os.X_OK)
-        ]
-        if len(candidates) != 1:
-            raise RuntimeError(
-                f"Expected one {name} benchmark executable in {target}, found {candidates}"
-            )
-        executables.append(candidates[0])
-    return executables
+        stdout=subprocess.PIPE,
+    ).stdout
+    built = {}
+    for line in messages.splitlines():
+        message = json.loads(line)
+        if message["reason"] == "compiler-artifact" and message["executable"]:
+            built[message["target"]["name"]] = Path(message["executable"])
+    missing = [name for name in BENCH_TARGETS if name not in built]
+    if missing:
+        raise RuntimeError(f"Cargo built no benchmark executable for: {', '.join(missing)}")
+    return [built[name] for name in BENCH_TARGETS]
 
 
 def benchmark(source, target, executables, sample_size, pass_number):
